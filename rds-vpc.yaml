@@ -1,0 +1,97 @@
+Description: >
+  Create a VPC named VPC-muaabd1198 in us-west-2 that spans at least 3 AZs via 3 subnets.
+
+# Enforce deployment in us-west-2 by requiring a mapping lookup to succeed only there.
+
+Resources:
+  RdsInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      VPCSecurityGroups:
+      - <SECURITY-GROUP-ID>
+      AllocatedStorage: '5'
+      DBInstanceClass: db.t3.micro
+      DBInstanceIdentifier: playground-db
+      Engine: MySQL
+      MasterUsername: Admin
+      MasterUserPassword: CloudAcademy123!
+
+Mappings:
+  AllowedRegions:
+    us-west-2:
+      Allowed: "true"
+
+Parameters:
+  VpcCidr:
+    Type: String
+    Default: 10.0.0.0/16
+    Description: CIDR block for the VPC (must be a valid IPv4 CIDR, e.g., 10.0.0.0/16)
+
+Resources:
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: VPC-muaabd1198
+        # This tag forces a FindInMap lookup that only works in us-west-2.
+        - Key: RegionAllowed
+          Value: !FindInMap [AllowedRegions, !Ref "AWS::Region", Allowed]
+
+  # Derive 3 /24 subnets from the VPC CIDR using Fn::Cidr, one per AZ.
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [0, !GetAZs '']
+      CidrBlock: !Select [0, !Cidr [!Ref VpcCidr, 3, 8]]  # 3 subnets, /16 + 8 bits => /24
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: VPC-muaabd1198-subnet-a
+
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [1, !GetAZs '']
+      CidrBlock: !Select [1, !Cidr [!Ref VpcCidr, 3, 8]]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: VPC-muaabd1198-subnet-b
+
+  SubnetC:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      AvailabilityZone: !Select [2, !GetAZs '']
+      CidrBlock: !Select [2, !Cidr [!Ref VpcCidr, 3, 8]]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: VPC-muaabd1198-subnet-c
+
+Outputs:
+  VpcId:
+    Description: The ID of the created VPC
+    Value: !Ref VPC
+
+  VpcCidrBlock:
+    Description: The CIDR block of the VPC
+    Value: !GetAtt VPC.CidrBlock
+
+  AvailabilityZonesUsed:
+    Description: The three AZs used for subnets (indexes 0-2 of GetAZs)
+    Value: !Join
+      - ","
+      - - !Select [0, !GetAZs '']
+        - !Select [1, !GetAZs '']
+        - !Select [2, !GetAZs '']
+
+  SubnetIds:
+    Description: Comma-separated list of the three subnet IDs
+    Value: !Join [",", [!Ref SubnetA, !Ref SubnetB, !Ref SubnetC]]
